@@ -127,26 +127,83 @@ class Page(unittest.TestCase):
         self.assertIn('<a href="#b">2 B</a>', html)
         self.assertIn('<h2 id="b">2 B</h2>', html)
         self.assertIn('<h2 id="c">3 C</h2>', html)
+        # An empty body opens and closes nothing of its own.
+        self.assertIn('<section><h2 id="a">1 A</h2></section>', html)
         # The TOC text carries the number, so the list must not add one.
         self.assertIn('nav ol { columns: 2; list-style: none;', html)
 
-    def test_subheadings_numbered_within_section(self):
+    def test_subheadings_numbered_and_nested_within_section(self):
+        # Each h3 run and each h4 run gets its own <section>, so a
+        # sticky heading is released at its subsection's end.
         second = ('<h3>A</h3><p>x</p><h4>a</h4><h4>b</h4>'
                   '<h3>B</h3><h4>c</h4>')
         html = page('T', [('s1', 'One', '<h3>Z</h3><h4>z</h4>'),
                           ('s2', 'Two', second),
                           ('s3', 'Three', '<p>plain</p>')], '')
-        self.assertIn('<h3>1.1 Z</h3><h4>1.1.1 z</h4>', html)
-        # Both counters restart in the next section.
-        self.assertIn('<h3>2.1 A</h3><p>x</p><h4>2.1.1 a</h4><h4>2.1.2 b</h4>', html)
-        # The h4 counter restarts under the next h3.
-        self.assertIn('<h3>2.2 B</h3><h4>2.2.1 c</h4>', html)
+        self.assertIn('<h2 id="s1">1 One</h2><section><h3>1.1 Z</h3>'
+                      '<section><h4>1.1.1 z</h4></section></section></section>',
+                      html)
+        # Both counters restart in the next section; the h4 wrapper
+        # closes before the next h4, the h3 wrapper before the next h3.
+        self.assertIn('<h2 id="s2">2 Two</h2><section><h3>2.1 A</h3><p>x</p>'
+                      '<section><h4>2.1.1 a</h4></section>'
+                      '<section><h4>2.1.2 b</h4></section></section>'
+                      '<section><h3>2.2 B</h3>'
+                      '<section><h4>2.2.1 c</h4></section></section></section>',
+                      html)
         self.assertIn('<section><h2 id="s3">3 Three</h2><p>plain</p></section>', html)
+        self.assertEqual(html.count('<section>'), html.count('</section>'))
+
+    def test_intro_before_first_subheading_is_not_wrapped(self):
+        html = page('T', [('s1', 'One', '<p>intro</p><h3>A</h3><p>x</p>')], '')
+        self.assertIn('<section><h2 id="s1">1 One</h2><p>intro</p>'
+                      '<section><h3>1.1 A</h3><p>x</p></section></section>', html)
+
+    def test_h4_without_h3_is_nested_two_deep(self):
+        # Never emitted today, but the nesting depth is what the CSS
+        # derives the sticky offset from, so keep it level-correct.
+        html = page('T', [('s1', 'One', '<h4>a</h4><p>x</p><h3>B</h3>')], '')
+        # The 1.0.1 label is the counters' pre-existing answer to the
+        # same case; the wrappers are what this test is about.
+        self.assertIn('<h2 id="s1">1 One</h2><section><section><h4>1.0.1 a</h4>'
+                      '<p>x</p></section></section><section><h3>1.1 B</h3>'
+                      '</section></section>', html)
 
     def test_escaped_heading_text_is_not_numbered(self):
         body = '<h3>Real</h3><p>&lt;h3&gt;not a heading&lt;/h3&gt;</p>'
         html = page('T', [('s1', 'One', body)], '')
-        self.assertIn('<h3>1.1 Real</h3><p>&lt;h3&gt;not a heading&lt;/h3&gt;</p>', html)
+        self.assertIn('<section><h3>1.1 Real</h3><p>&lt;h3&gt;not a heading'
+                      '&lt;/h3&gt;</p></section></section>', html)
+        self.assertEqual(html.count('<section>'), 2)
+
+    def test_sticky_stack_css(self):
+        # Headings and table header rows stick (stacking) from 60em up;
+        # below that the wrapper keeps scrolling wide tables in place.
+        from manno_logreport.render_html import CSS
+        start = CSS.index('@media screen and (min-width: 60em) {')
+        wide = CSS[start:CSS.index('\n}\n', start)]
+        # The offsets add up only with the heights defined and fixed:
+        # one line, never wrapping.
+        self.assertIn(':root { --h2h: 36px; --h3h: 28px; --h4h: 26px; }', wide)
+        self.assertIn('h2, h3, h4 { position: sticky; background: var(--bg); '
+                      'box-sizing: border-box;\n               white-space: nowrap; '
+                      'overflow: hidden; text-overflow: ellipsis; }', wide)
+        self.assertIn('h2 { top: 0; z-index: 4; height: var(--h2h);', wide)
+        self.assertIn('h3 { top: var(--h2h); z-index: 3; height: var(--h3h);', wide)
+        self.assertIn('h4 { top: calc(var(--h2h) + var(--h3h)); z-index: 2; '
+                      'height: var(--h4h);', wide)
+        self.assertIn('section { --top: var(--h2h); }', wide)
+        self.assertIn('section section { --top: calc(var(--h2h) + var(--h3h)); }',
+                      wide)
+        self.assertIn('section section section { --top: calc(var(--h2h) + '
+                      'var(--h3h) + var(--h4h)); }', wide)
+        self.assertIn('thead { position: sticky; top: var(--top); z-index: 1; }',
+                      wide)
+        self.assertIn('th { background: var(--bg); }', wide)
+        self.assertIn('.wrap { overflow-x: visible; }', wide)
+        self.assertIn('.wrap { overflow-x: auto; }', CSS[:start])
+        # Collapsed borders stay behind when a cell sticks (Chrome).
+        self.assertIn('table { border-collapse: separate; border-spacing: 0;', CSS)
 
 
 def fixture_tree(with_errors=True):
@@ -190,6 +247,19 @@ class Render(unittest.TestCase):
             'summary', 'status', 'traffic', 'routes', 'bots', 'browser',
             'probes', 'reach', 'clients', 'content', 'backend',
             'unclassified'))
+
+    def test_subsection_wrappers_balance(self):
+        # A running depth catches an early close that equal counts
+        # would not; h4 under h2 with no h3 is a shape no section emits.
+        depth = 0
+        for tag in re.findall(r'</?section>', self.html):
+            depth += 1 if tag == '<section>' else -1
+            self.assertGreaterEqual(depth, 0)
+        self.assertEqual(depth, 0)
+        self.assertNotIn('<section><section><h4>', self.html)
+        self.assertIn('<section><h3>8.4 URL grammar violations</h3>', self.html)
+        self.assertIn('<section><h4>8.4.1 Top violating paths, external</h4>',
+                      self.html)
 
     def test_hostile_strings_are_escaped(self):
         self.assertNotIn('<script>alert(1)</script>', self.html)

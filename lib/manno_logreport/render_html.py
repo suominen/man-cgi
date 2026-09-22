@@ -22,7 +22,7 @@ h1 { font-size: 1.6em; } h2 { margin-top: 2em; border-bottom: 1px solid var(--li
 h3 { margin-top: 1.5em; font-size: 1.05em; }
 h4 { margin-top: 1.2em; font-size: 1em; }
 nav ol { columns: 2; list-style: none; padding-left: 0; }
-table { border-collapse: collapse; margin: .5em 0 1em; }
+table { border-collapse: separate; border-spacing: 0; margin: .5em 0 1em; }
 table.eq { table-layout: fixed; width: 100%; }
 table.eq th { white-space: normal; overflow-wrap: anywhere; font-size: .85em; }
 table.eq th, table.eq td { padding: .2em .4em; }
@@ -48,6 +48,32 @@ svg .partial { opacity: .45; }
             vertical-align: -1px; }
 footer { margin-top: 3em; border-top: 1px solid var(--line); color: var(--mute);
          font-size: .9em; }
+/* On a screen 60em (960px) and wider, headings stick and stack under
+   the window's top edge (section, subsection, sub-subsection), and a
+   table's header row sticks below them. Each heading has a fixed
+   single-line height (in px, like the body font; rem would be the
+   root's 16px) so the offsets add up; --top, inherited through the
+   nested sections, is the stack's height above a table at that
+   depth. Higher levels get the higher z-index, so a released heading
+   slides under the ones still stuck. The .wrap scroll container would
+   capture a sticky thead, so it is turned off at this width; a
+   narrower window, and print, keep the plain layout and the wrapper's
+   in-place horizontal scroll. */
+@media screen and (min-width: 60em) {
+  :root { --h2h: 36px; --h3h: 28px; --h4h: 26px; }
+  h2, h3, h4 { position: sticky; background: var(--bg); box-sizing: border-box;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h2 { top: 0; z-index: 4; height: var(--h2h); line-height: calc(var(--h2h) - 1px); }
+  h3 { top: var(--h2h); z-index: 3; height: var(--h3h); line-height: var(--h3h); }
+  h4 { top: calc(var(--h2h) + var(--h3h)); z-index: 2; height: var(--h4h);
+       line-height: var(--h4h); }
+  section { --top: var(--h2h); }
+  section section { --top: calc(var(--h2h) + var(--h3h)); }
+  section section section { --top: calc(var(--h2h) + var(--h3h) + var(--h4h)); }
+  thead { position: sticky; top: var(--top); z-index: 1; }
+  th { background: var(--bg); }
+  .wrap { overflow-x: visible; }
+}
 """
 
 
@@ -251,18 +277,30 @@ SUBHEADING_RE = re.compile(r'<h([34])>')
 
 def number_subheadings(section_html, n):
     """Prefix each <h3>/<h4> in one section's HTML with its number
-    under section n: "n.1", "n.1.1", ... The section functions emit
-    bare <h3>/<h4> tags only; escaped text (&lt;h3&gt;) cannot match."""
+    under section n ("n.1", "n.1.1", ...) and nest each h3 run, and
+    each h4 run within it, in its own <section>. A sticky heading is
+    released where its containing block ends, so the wrapper is what
+    lets a stuck h4 go before the next h3 arrives, and the nesting
+    depth tells the CSS how tall the heading stack above a table is.
+    The section functions emit bare <h3>/<h4> tags only; escaped text
+    (&lt;h3&gt;) cannot match."""
     counters = [0, 0]
+    depth = 0  # wrappers open: 0, 1 (an h3's), 2 (an h4's inside it)
 
     def sub(m):
+        nonlocal depth
         level = int(m.group(1)) - 3
         counters[level] += 1
         counters[level + 1:] = [0] * (1 - level)
         label = '.'.join(str(c) for c in (n, *counters[:level + 1]))
-        return f'{m.group(0)}{label} '
+        # Close down to this heading's level, then open wrappers up to
+        # and including it: two for an h4 that no h3 precedes.
+        close = '</section>' * max(depth - level, 0)
+        opened = '<section>' * (level + 1 - min(depth, level))
+        depth = level + 1
+        return f'{close}{opened}{m.group(0)}{label} '
 
-    return SUBHEADING_RE.sub(sub, section_html)
+    return SUBHEADING_RE.sub(sub, section_html) + '</section>' * depth
 
 
 def page(title, sections, footer_html):

@@ -133,6 +133,13 @@ the command line (`make report LOGDIR=…`).
 
 ## Reading the report
 
+On a screen at least 60em wide (about 960 pixels), the headings
+above the current position stay pinned at the top while scrolling,
+stacked from section down to sub-subsection, with the current
+table's header row pinned below them, so what is on screen is
+always labelled. A narrower window, and print, get the plain
+layout.
+
 The report has twelve sections, in this order. Every heading in the
 page carries its number (`1`–`12` for the sections, `2.1` and
 `8.4.1` for subsections), so a subsection's parent is visible in
