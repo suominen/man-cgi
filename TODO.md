@@ -98,3 +98,11 @@ Open ideas and known defects not part of any scheduled effort.
   the flag — nothing reads them — so the cleanup is a courtesy
   for visitors returning within the year, and its later removal
   harmlessly leaves any latecomer's keys in place.
+- Give the `^~ /cgi-bin/` catch-all 404 the caching headers of the
+  other nginx rejections (ADR-0020). A `/cgi-bin/` path that is not
+  the CGI's (`/cgi-bin/x.php`, `/cgi-bin/`) gets a bare `return 404`
+  ahead of the probe and grammar checks, so it carries no
+  `Surrogate-Key` (`all notfound nginx-reject`) and cannot be purged
+  with the rest. The location comes from `mancgi.j2` in
+  `~/src/cloud/ansible` (`roles/common/templates/nginx/
+  sites-available/templates/`).
