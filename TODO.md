@@ -106,3 +106,10 @@ Open ideas and known defects not part of any scheduled effort.
   with the rest. The location comes from `mancgi.j2` in
   `~/src/cloud/ansible` (`roles/common/templates/nginx/
   sites-available/templates/`).
+- Align the ADR tree with the shared MADR template, as pbox's
+  `docs/adr/` does: replace `template.md` with the shared
+  `adr-template.md` (adds Decision Drivers and Confirmation, lists
+  the allowed `status` values, no `NNNN:` in the title) and move
+  the README's copy-and-supersede instructions to what the shared
+  README skeleton says. Decide whether landed records keep their
+  `NNNN:` title prefix.
